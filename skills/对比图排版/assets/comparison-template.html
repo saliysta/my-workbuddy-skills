@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>对比展示</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #f4f5f7;
+    color: #1f2430;
+    font-family: -apple-system, "Microsoft YaHei", "Segoe UI", sans-serif;
+    padding: 16px;
+  }
+  h1 { font-size: 21px; font-weight: 600; letter-spacing: .3px; }
+  .sub { font-size: 13px; color: #6b7280; margin-top: 7px; line-height: 1.6; }
+  .tag { display: inline-block; background: #eef2ff; color: #4f46e5; font-size: 12px; padding: 3px 10px; border-radius: 20px; margin-right: 8px; vertical-align: middle; }
+
+  /* ===== 画布卡片（核心，当前默认样式）=====
+     结构：.board(白卡片) > .canvas(grid 画布) + .figcap(卡片底部图注)
+     要点1：卡片包住「整块画布」，不是包每张图 —— 卡片样式全写在 .board，图是裸图
+     要点2：.canvas 用 grid + gap:12px 留缝；aspect-ratio 锁比例，任意面板宽度不变形
+     要点3：图片 flex 居中 + max-width/max-height:100%（比例缩放、不压扁）
+     要点4：每张图下方的 .band 图注由脚本对齐到图片实际左边缘与宽度（见底部 script）
+     要点5：.figcap 是卡片底部的整图说明（居中灰字），与每张图的 .band 不冲突
+     —— 想回到「深色底无缝」：把 .board 卡片样式去掉、.canvas 的 gap 改 0 */
+  .board {
+    width: 100%;
+    max-width: 1475px;                      /* 画布总宽 / 2 */
+    margin: 20px auto 0;                    /* 整块卡片在页面中水平居中 */
+    background: #fff;
+    border: 1px solid #e5e7eb;              /* 白色卡片：浅灰边框 */
+    border-radius: 14px;                    /* 卡片圆角 */
+    padding: 14px 14px 10px;
+    overflow: hidden;
+  }
+  .canvas {
+    display: grid;
+    grid-template-columns: 1075fr 1875fr;   /* 左右列宽比：按原图尺寸比例改 */
+    gap: 12px;                              /* 图片之间的间隙；无缝改 0 */
+    width: 100%;
+    aspect-ratio: 2950 / 1400;              /* 锁定画布整体宽高比，防变形 */
+  }
+  /* 左侧参考图区：默认 2 张竖排（1 列 2 行）。
+     参考图 vs 成图时按张数切换下面的布局：
+       ≤3 张仍竖排（1 列 N 行，不改网格）：
+         2 张：grid-template-rows: 1fr 1fr;                  （当前默认）
+         3 张：grid-template-rows: repeat(3,1fr);            （一列三行）
+       4 张（2×2）：加 grid-template-columns:1fr 1fr;
+                    grid-template-rows: 1fr 1fr;
+       5~6 张（2×3）：加 grid-template-columns:1fr 1fr;
+                      grid-template-rows: repeat(3,1fr);
+     改成网格后记得同步改 .canvas 的 grid-template-columns 列宽比、
+     aspect-ratio 整体比例，以及 .left .band 的高度百分比。
+     【平级多候选（无主次，如 4 张平级对比）】不走上面的"左参考+右成图"：
+       删掉 .left 包装，4 个 .cell 直接平铺在 .canvas 里，
+       .canvas{grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; aspect-ratio:1.6}
+       .cell .band{height:11%}（统一）。图注编号 ①②③④。 */
+  .left {
+    display: grid;
+    grid-template-rows: 1fr 1fr;            /* 左列上下两行；网格改 repeat(2/3,1fr) */
+    /* grid-template-columns: 1fr 1fr; */   /* 左侧 2×2 / 2×3 时取消注释 */
+    gap: 12px;                              /* 左列上下两图之间的间隙 */
+    min-height: 0;
+  }
+  .cell {
+    display: flex;                          /* 图片区 + 底部标签带 */
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  /* 图片区设为弹性容器：图片在其中水平、垂直都居中 */
+  .pic {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* 图片按原始比例缩放（不压扁），max 限制不溢出，由 flex 保证四边留白对称 */
+  .pic img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    display: block;
+  }
+  /* 每张图下方的标签：卡片内浅色图注（非深色带），圆圈序号；
+     宽度与左边缘由脚本对齐到图片（见底部 script） */
+  .band {
+    flex: none;
+    background: transparent;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    padding: 8px 4px 0;
+    font-size: clamp(11px, 1.15vw, 17px);
+    white-space: nowrap;
+  }
+  .band .no { color: #4f46e5; font-weight: 600; margin-right: 4px; }
+  .band .dim { color: #9aa3b0; }
+  /* 标签带高度：= 带高 / 所在列总高 × 100% */
+  .left .band { height: 15%; }
+  .right .band { height: 8%; }
+  /* 卡片底部整图说明：居中、灰色小字 */
+  .figcap { text-align: center; font-size: 12px; color: #9aa1ad; margin-top: 10px; }
+
+  /* ===== 页面文字说明区（可选；在卡片之外，不进图片）=====
+     若本次只需要画布对比、不要下方说明，删掉 body 里的 .grid2 与 .note 两块即可 */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; max-width: 1475px; margin-left: auto; margin-right: auto; }
+  .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 18px 20px; }
+  .panel h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .panel h2 .dot { width: 7px; height: 7px; border-radius: 50%; background: #4f46e5; }
+  .row { display: flex; gap: 10px; font-size: 13px; line-height: 1.7; padding: 5px 0; }
+  .row .k { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #f0f1f4; color: #4f46e5; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .row .txt { color: #4b5563; }
+  .row .txt b { color: #1f2430; font-weight: 600; }
+  ul.rules { list-style: none; }
+  ul.rules li { font-size: 13px; color: #4b5563; line-height: 1.75; padding: 6px 0 6px 18px; position: relative; }
+  ul.rules li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 6px; height: 6px; border-radius: 50%; background: #6366f1; }
+  ul.rules li b { color: #1f2430; font-weight: 600; }
+  /* 说明区模式 A（相同点 / 不同点两栏）专用：橙色区分不同点，panel-full 占满整行 */
+  .panel-full { grid-column: 1 / -1; }
+  ul.rules.diff li::before { background: #f59e0b; }
+  .note { max-width: 1475px; margin: 18px auto 0; font-size: 12px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 12px 16px; line-height: 1.7; }
+</style>
+</head>
+<body>
+
+<!-- 标题区（不需要可删） -->
+<h1>对比展示标题</h1>
+<p class="sub"><span class="tag">标签</span>一句话说明这张对比在展示什么。</p>
+
+<!-- 画布卡片：.board 卡片 > .canvas 画布 + .figcap 底部图注 -->
+<!-- 把 img src 换成同目录图片名，标签与图注文字按需改 -->
+<div class="board">
+  <div class="canvas">
+    <div class="left">
+      <figure class="cell">
+        <div class="pic"><img src="./ref1.png" alt="图1"></div>
+        <figcaption class="band"><span class="no">①</span> 图1标题 · image1</figcaption>
+      </figure>
+      <figure class="cell">
+        <div class="pic"><img src="./ref2.png" alt="图2"></div>
+        <figcaption class="band"><span class="no">②</span> 图2标题 · image2</figcaption>
+      </figure>
+    </div>
+    <figure class="cell right">
+      <div class="pic"><img src="./result.png" alt="成图"></div>
+      <figcaption class="band"><span class="no">③</span> 成图标题 · <span class="dim">尺寸</span></figcaption>
+    </figure>
+  </div>
+  <div class="figcap">图：左上=图1(image1) ｜ 左下=图2(image2) ｜ 右侧=成图</div>
+</div>
+
+<!-- 页面文字说明区（可选，不需要可整块删除）
+     模式 B（默认）：下面「分图说明 + 要点」两栏。
+     模式 A（相同点 / 不同点）：先逐张读回每张图，基于真实画面写相同/不同点，
+       再把 .grid2 内换成三块：
+         <div class="panel panel-full"><h2>…逐图说明（占满整行）…</h2> 每条 .row …</div>
+         <div class="panel"><h2><span class="dot"></span>相同点</h2><ul class="rules"><li>…</li></ul></div>
+         <div class="panel"><h2><span class="dot" style="background:#f59e0b"></span>不同点</h2><ul class="rules diff"><li>…</li></ul></div>
+       要点：相同点/不同点各占 .grid2 一栏（自动左右并排，别塞进同一 panel）；
+             不同点标题圆点内联 background:#f59e0b，列表用 ul.rules.diff。 -->
+<div class="grid2">
+  <div class="panel">
+    <h2><span class="dot"></span>分图说明</h2>
+    <div class="row"><span class="k">1</span><span class="txt"><b>图1标题</b>：说明这张图提供了什么。</span></div>
+    <div class="row"><span class="k">2</span><span class="txt"><b>图2标题</b>：说明这张图提供了什么。</span></div>
+    <div class="row"><span class="k">3</span><span class="txt"><b>成图</b>：说明结果如何融合。</span></div>
+  </div>
+  <div class="panel">
+    <h2><span class="dot"></span>要点</h2>
+    <ul class="rules">
+      <li><b>要点一</b>：说明一条规则或观察。</li>
+      <li><b>要点二</b>：说明一条规则或观察。</li>
+    </ul>
+  </div>
+</div>
+
+<div class="note">补充说明 / 提示条：放水印说明、归档位置等备注。</div>
+
+<script>
+  // 标签带宽度与左边缘对齐到图片实际渲染位置，文字落在图片左边线以内。
+  // 卡片有 padding，需先把 marginLeft 归零再测基准，避免重复偏移。
+  function alignBands() {
+    document.querySelectorAll('.cell').forEach(function (cell) {
+      var img = cell.querySelector('img');
+      var band = cell.querySelector('.band');
+      if (!img || !band) return;
+      var imgRect = img.getBoundingClientRect();
+      if (!imgRect.width) return;
+      band.style.marginLeft = '0px';
+      var bandRect = band.getBoundingClientRect();
+      band.style.width = imgRect.width + 'px';
+      band.style.marginLeft = (imgRect.left - bandRect.left) + 'px';
+    });
+  }
+  window.addEventListener('load', alignBands);
+  window.addEventListener('resize', alignBands);
+  document.querySelectorAll('.pic img').forEach(function (im) {
+    im.addEventListener('load', alignBands);
+  });
+</script>
+
+</body>
+</html>
