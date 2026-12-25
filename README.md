@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | oc养成计划 | 逐步养成一个 OC 角色立绘：逐特征出候选 → 用户选定锁定 → 全部定稿后汇总合成；内含 Miora 生图流程、画布交付、逐张质检与归档约定 | [skills/oc养成计划](skills/oc养成计划/SKILL.md) |
 | 对比图排版 | 多图对比展示排版：白色卡片包裹整块画布、图间留缝、图注对齐、底部整图说明；默认 HTML/CSS 实现，ffmpeg 备选 | [skills/对比图排版](skills/对比图排版/SKILL.md) |
+| GitHub备份 | 把本机自建 skill 与选定记忆整理、同步、备份到 GitHub 仓库：自建判定、隐私扫描、浏览器建仓、git 推送与哈希校验 | [skills/GitHub备份](skills/GitHub备份/SKILL.md) |
 
 ## 安装
 
@@ -42,10 +43,16 @@ my-workbuddy-skills/
     │   │   └── workflow-details.md
     │   └── scripts/
     │       └── archive_images.py
-    └── 对比图排版/
+    ├── 对比图排版/
+    │   ├── SKILL.md
+    │   ├── assets/
+    │   │   └── comparison-template.html
+    │   └── references/
+    │       └── ffmpeg-stitch.md
+    └── GitHub备份/
         ├── SKILL.md
-        ├── assets/
-        │   └── comparison-template.html
         └── references/
-            └── ffmpeg-stitch.md
+            ├── browser-create-repo.md
+            ├── git-push-playbook.md
+            └── repos-and-env.md
 ```
